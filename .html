@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>格子日记 · 平行世界</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #f5f0e8;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            touch-action: pan-x pan-y;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .floating-layer {
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .bubbles-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 12px;
+            max-width: 90%;
+            pointer-events: auto;
+        }
+
+        .floating-bubble {
+            background: rgba(250, 248, 242, 0.8);
+            backdrop-filter: blur(12px);
+            border-radius: 60px;
+            padding: 6px 18px;
+            font-size: 0.75rem;
+            color: #8b7a6b;
+            font-style: italic;
+            border: 0.5px solid rgba(200, 180, 150, 0.4);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+            pointer-events: auto;
+            animation: floatBubble 4s infinite ease-in-out;
+            white-space: nowrap;
+        }
+
+        .day-bubble {
+            background: rgba(240, 230, 215, 0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 60px;
+            padding: 6px 20px;
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 0.85rem;
+            color: #8b7a6b;
+            border: 0.5px solid rgba(180, 160, 130, 0.3);
+            animation: floatBubble 4s infinite ease-in-out;
+            font-weight: 500;
+        }
+        .day-number {
+            font-size: 1.6rem;
+            font-weight: 600;
+            color: #c4845a;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .input-bubble {
+            background: rgba(250, 248, 242, 0.8);
+            backdrop-filter: blur(12px);
+            border-radius: 60px;
+            padding: 5px 15px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            border: 0.5px solid rgba(180, 160, 130, 0.3);
+            pointer-events: auto;
+        }
+        .input-bubble input {
+            background: transparent;
+            border: none;
+            padding: 8px 4px;
+            font-size: 0.75rem;
+            color: #6b5a4b;
+            font-family: 'Georgia', serif;
+            outline: none;
+            width: 140px;
+        }
+        .input-bubble input::placeholder {
+            color: #c2b5a6;
+            font-style: italic;
+        }
+        .input-bubble button {
+            background: none;
+            border: none;
+            font-size: 1rem;
+            cursor: pointer;
+            color: #c4845a;
+            padding: 0 6px;
+        }
+
+        .dream-fish {
+            background: rgba(240, 230, 215, 0.85);
+            backdrop-filter: blur(8px);
+            border-radius: 60% 40% 55% 45% / 45% 55% 45% 55%;
+            padding: 8px 28px;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 1rem;
+            cursor: pointer;
+            pointer-events: auto;
+            border: 0.5px solid rgba(180, 160, 130, 0.3);
+            transition: all 0.2s ease;
+            animation: floatFish 3s infinite ease-in-out;
+        }
+        .dream-fish:active {
+            transform: scale(0.96);
+            background: rgba(230, 215, 195, 0.9);
+        }
+        @keyframes floatFish {
+            0% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-5px) rotate(1deg); }
+            100% { transform: translateY(0px) rotate(0deg); }
+        }
+        .dream-emoji { font-size: 1.3rem; }
+        .dream-text { font-size: 0.7rem; color: #8b7a6b; font-family: monospace; }
+
+        @keyframes floatBubble {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+            100% { transform: translateY(0px); }
+        }
+
+        @media (max-width: 600px) {
+            .day-number { font-size: 1.3rem; }
+            .dream-fish { padding: 5px 20px; gap: 8px; }
+            .input-bubble input { width: 100px; font-size: 0.7rem; }
+            .floating-bubble { font-size: 0.65rem; padding: 4px 14px; white-space: nowrap; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="floating-layer">
+        <div class="day-bubble">
+            <span class="day-number" id="dayCount">0</span>
+            <span>天 · <span id="daySuffix">问候</span></span>
+        </div>
+        
+        <div class="bubbles-container" id="bubblesContainer"></div>
+        
+        <div class="input-bubble">
+            <input type="text" id="touchInput" placeholder="写下今天的思念...">
+            <button id="saveTouchBtn">✧</button>
+        </div>
+        
+        <div class="dream-fish" id="dreamToggle">
+            <span class="dream-emoji" id="dreamEmoji">🌙</span>
+            <span class="dream-text" id="dreamText">梦境模式</span>
+        </div>
+    </div>
+
+    <script>
+        (function(){
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const daySpan = document.getElementById('dayCount');
+            const daySuffixSpan = document.getElementById('daySuffix');
+            const touchInput = document.getElementById('touchInput');
+            const saveTouchBtn = document.getElementById('saveTouchBtn');
+            const bubblesContainer = document.getElementById('bubblesContainer');
+            const dreamToggle = document.getElementById('dreamToggle');
+            const dreamEmoji = document.getElementById('dreamEmoji');
+            const dreamText = document.getElementById('dreamText');
+            
+            let savedTexts = [];
+            
+            const daySuffixList = ["问候", "相逢", "错过", "再见", "遇见"];
+            let suffixIndex = 0;
+            
+            function updateDaySuffix() {
+                daySuffixSpan.innerText = daySuffixList[suffixIndex % daySuffixList.length];
+                suffixIndex++;
+            }
+            
+            function addMemoryBubble(text) {
+                const bubble = document.createElement('div');
+                bubble.className = 'floating-bubble';
+                bubble.innerText = text;
+                bubblesContainer.appendChild(bubble);
+                setTimeout(() => { if(bubble && bubble.remove) bubble.remove(); }, 8000);
+            }
+            
+            function saveCurrentTouch() {
+                const text = touchInput.value.trim();
+                if (text) {
+                    savedTexts.unshift(text);
+                    if (savedTexts.length > 5) savedTexts.pop();
+                    updateBubbles();
+                    touchInput.value = '';
+                }
+            }
+            
+            function updateBubbles() {
+                bubblesContainer.innerHTML = '';
+                savedTexts.slice(0, 5).forEach(t => addMemoryBubble(t));
+            }
+            
+            saveTouchBtn.addEventListener('click', saveCurrentTouch);
+            
+            // ---------- 格子配置 ----------
+            let width, height;
+            let cols = 14, rows = 22;
+            let cellW, cellH, offX, offY;
+            
+            let currentDay = 0;
+            let totalDays = 0;
+            let memory = [];
+            let shapeType = [];
+            
+            let backWorldActive = false;
+            let backProgress = 0;
+            let currentScenery = 0;
+            
+            let dreamMode = false;
+            let dreamFadeIndex = 0;
+            let dreamFadeTimer = null;
+            let dreamColorIdx = 0;
+            
+            // 18种颜色名称
+            const colorNames = [
+                "大海", "绣球花", "黄昏", "花季", "极光", "雪", "荒原",
+                "黎明", "夏天", "星空", "水族馆", "石榴花", "灯塔", 
+                "秋天", "山川", "飞机", "电话", "游乐园"
+            ];
+            const dreamColors = [
+                { grad: ['#7fc9d4', '#4da8b3'], name: '大海' },
+                { grad: ['#b8a9d9', '#9b7bc9'], name: '绣球花' },
+                { grad: ['#f7b267', '#f79d4e'], name: '黄昏' },
+                { grad: ['#f7c9d6', '#f4a5bf'], name: '花季' },
+                { grad: ['#6fc2b0', '#3f9e8c'], name: '极光' },
+                { grad: ['#d4e6f1', '#b0cfde'], name: '雪' },
+                { grad: ['#cbd8b5', '#a9bb8a'], name: '荒原' },
+                { grad: ['#fad0c4', '#ffd1b3'], name: '黎明' },
+                { grad: ['#ffd89b', '#ffb347'], name: '夏天' },
+                { grad: ['#1a2a4f', '#2c3e6d'], name: '星空' },
+                { grad: ['#0f2b3d', '#1e4a6e'], name: '水族馆' },
+                { grad: ['#e67373', '#c94f4f'], name: '石榴花' },
+                { grad: ['#f5d742', '#e8a735'], name: '灯塔' },
+                { grad: ['#d98c5f', '#b86b3a'], name: '秋天' },
+                { grad: ['#8fbc8f', '#6b8e6b'], name: '山川' },
+                { grad: ['#3a7ca5', '#2a5a7a'], name: '飞机' },
+                { grad: ['#5a5a5a', '#2a2a2a'], name: '电话' },
+                { grad: ['#e8a0b4', '#d46b8a'], name: '游乐园' }
+            ];
+            
+            // 背面世界固定黄昏色
+            const backColor = { grad: ['#f7b267', '#f79d4e'] };
+            
+            // 随机文字：我的世界、平行世界、露水世界、梦里世界
+            const worldTexts = ["我的世界", "平行世界", "露水世界", "梦里世界"];
+            let currentWorldText = "你的世界";
+            let worldTextTimer = null;
+            let currentWorldColorIndex = 0;
+            
+            function showRandomWorldText() {
+                if (!backWorldActive || dreamMode) return;
+                const randomIndex = Math.floor(Math.random() * worldTexts.length);
+                currentWorldText = worldTexts[randomIndex];
+                currentWorldColorIndex = Math.floor(Math.random() * dreamColors.length);
+                if (worldTextTimer) clearTimeout(worldTextTimer);
+                worldTextTimer = setTimeout(() => {
+                    if (backWorldActive && !dreamMode) {
+                        currentWorldText = "你的世界";
+                    }
+                }, 4000);
+            }
+            
+            function tryChangeWorldText(px, py) {
+                if (!backWorldActive || dreamMode) return;
+                if (px < width * 0.5 && py > height * 0.28 && py < height * 0.45) {
+                    showRandomWorldText();
+                }
+            }
+            
+            // 顶部文字：每次进入背面世界随机从18种颜色中选一个
+            let topText = "大海";
+            
+            function randomizeTopText() {
+                const randomIndex = Math.floor(Math.random() * colorNames.length);
+                topText = colorNames[randomIndex];
+            }
+            
+            const dreamModeTexts = ["寻找", "触碰", "思念", "想念", "忘记"];
+            let dreamTextIndex = 0;
+            
+            function updateDreamModeText() {
+                dreamText.innerText = dreamModeTexts[dreamTextIndex % dreamModeTexts.length];
+                dreamTextIndex++;
+            }
+            
+            // 辛波斯卡诗歌
+            const poemLines = [
+                "他们彼此深信",
+                "是瞬间迸发的热情让他们相遇",
+                "这样的确定是美丽的",
+                "但变化无常更为美丽",
+                "每个开始",
+                "毕竟都只是续篇",
+                "而充满情节的书本",
+                "总是从一半开始看起",
+                "他们素未谋面",
+                "所以他们确定彼此并无瓜葛",
+                "时机尚未成熟",
+                "变成他们的命运",
+                "缘分将他们推近",
+                "又把他们拉远"
+            ];
+            let currentPoemLine = "";
+            let poemTimeout = null;
+            
+            function getRandomPoemLine() {
+                return poemLines[Math.floor(Math.random() * poemLines.length)];
+            }
+            
+            function showRandomPoem() {
+                if (!backWorldActive || !dreamMode) return;
+                currentPoemLine = getRandomPoemLine();
+                if (poemTimeout) clearTimeout(poemTimeout);
+                poemTimeout = setTimeout(() => {
+                    currentPoemLine = "";
+                }, 5000);
+            }
+            
+            function tryClearPoem(px, py) {
+                if (!backWorldActive || !dreamMode) return;
+                if (py < height * 0.4) {
+                    currentPoemLine = "";
+                }
+            }
+            
+            let snowflakes = [];
+            let particles = [];
+            let dreamParticles = [];
+            let autoShapeTimer = 0;
+            let directionTimer = null;
+            
+            // ---------- 梦境模式逻辑 ----------
+            function setDreamColorByIndex(idx) {
+                dreamColorIdx = idx % dreamColors.length;
+                const sc = dreamColors[dreamColorIdx];
+                dreamEmoji.innerHTML = sc.name === "大海" ? "🌊" : "🌸";
+                updateDreamModeText();
+                for(let i=0;i<30;i++) {
+                    dreamParticles.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        r: Math.random() * 4 + 2,
+                        life: 1,
+                        vx: (Math.random() - 0.5) * 1,
+                        vy: (Math.random() - 0.5) * 1 - 0.5
+                    });
+                }
+            }
+            
+            function startDreamFade() {
+                if (dreamFadeTimer) clearInterval(dreamFadeTimer);
+                dreamFadeIndex = Math.min(currentDay, totalDays);
+                dreamFadeTimer = setInterval(() => {
+                    if (!dreamMode) return;
+                    if (dreamFadeIndex > 0) {
+                        dreamFadeIndex--;
+                        if (dreamFadeIndex < memory.length) {
+                            memory[dreamFadeIndex] = Math.max(0, memory[dreamFadeIndex] - 0.5);
+                        }
+                    }
+                }, 400);
+            }
+            
+            function stopDreamFade() {
+                if (dreamFadeTimer) {
+                    clearInterval(dreamFadeTimer);
+                    dreamFadeTimer = null;
+                }
+            }
+            
+            function toggleDreamMode() {
+                dreamMode = !dreamMode;
+                if (dreamMode) {
+                    dreamColorIdx = Math.floor(Math.random() * dreamColors.length);
+                    setDreamColorByIndex(dreamColorIdx);
+                    startDreamFade();
+                    for(let i=0;i<100;i++) {
+                        dreamParticles.push({
+                            x: Math.random() * width,
+                            y: Math.random() * height,
+                            r: Math.random() * 5 + 2,
+                            life: 1,
+                            vx: (Math.random() - 0.5) * 0.8,
+                            vy: (Math.random() - 0.5) * 0.8 - 0.3
+                        });
+                    }
+                    showRandomPoem();
+                } else {
+                    dreamColorIdx = 0;
+                    dreamText.innerText = "梦境模式";
+                    stopDreamFade();
+                    dreamParticles = [];
+                    currentPoemLine = "";
+                    for (let i = 0; i < memory.length; i++) {
+                        if (memory[i] < 0.6) memory[i] = Math.min(0.85, memory[i] + 0.3);
+                    }
+                }
+            }
+            
+            function onDreamModeTap() {
+                if (dreamMode && backWorldActive) {
+                    dreamColorIdx = (dreamColorIdx + 1) % dreamColors.length;
+                    setDreamColorByIndex(dreamColorIdx);
+                    showRandomPoem();
+                } else if (dreamMode && !backWorldActive) {
+                    dreamColorIdx = (dreamColorIdx + 1) % dreamColors.length;
+                    setDreamColorByIndex(dreamColorIdx);
+                }
+            }
+            
+            function drawDreamBackground() {
+                if (!dreamMode || backWorldActive) return;
+                const sc = dreamColors[dreamColorIdx];
+                const grad = ctx.createLinearGradient(0, 0, width, height);
+                grad.addColorStop(0, sc.grad[0]);
+                grad.addColorStop(1, sc.grad[1]);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+            }
+            
+            function drawDreamParticles() {
+                for(let i=0;i<dreamParticles.length;i++) {
+                    const p = dreamParticles[i];
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 245, 235, ${0.5 * p.life})`;
+                    ctx.fill();
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.008;
+                }
+                dreamParticles = dreamParticles.filter(p => p.life > 0);
+                if (dreamMode && Math.random() < 0.1) {
+                    dreamParticles.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        r: Math.random() * 5 + 2,
+                        life: 1,
+                        vx: (Math.random() - 0.5) * 0.8,
+                        vy: (Math.random() - 0.5) * 0.8 - 0.3
+                    });
+                }
+            }
+            
+            // ---------- 初始化 ----------
+            function initGrid() {
+                const total = cols * rows;
+                memory = new Array(total).fill(0.96);
+                shapeType = new Array(total).fill(0);
+                for(let i=0;i<total;i++) shapeType[i]=0;
+                currentDay = 0;
+                totalDays = 0;
+                updateDayDisplay();
+                backWorldActive = false;
+                backProgress = 0;
+                currentScenery = 0;
+                autoShapeTimer = 0;
+                particles = [];
+                dreamParticles = [];
+                generateSnow();
+                dreamMode = false;
+                dreamFadeIndex = 0;
+                dreamColorIdx = 0;
+                dreamText.innerText = "梦境模式";
+                suffixIndex = 0;
+                topText = "大海";
+                currentWorldText = "你的世界";
+                currentWorldColorIndex = 0;
+                currentPoemLine = "";
+                stopDreamFade();
+            }
+            
+            function generateSnow() {
+                snowflakes = [];
+                for(let i=0;i<120;i++) {
+                    snowflakes.push({
+                        x: Math.random(),
+                        y: Math.random(),
+                        r: Math.random()*2+1,
+                        speed: Math.random()*0.003+0.001
+                    });
+                }
+            }
+            
+            function updateDayDisplay() {
+                daySpan.innerText = currentDay;
+                updateDaySuffix();
+            }
+            
+            function stepForward() {
+                if(backWorldActive) return;
+                let next = currentDay + 1;
+                if(next <= totalDays) {
+                    currentDay = next;
+                } else {
+                    if(currentDay < cols * rows - 1) {
+                        currentDay++;
+                        totalDays = currentDay;
+                        updateDayDisplay();
+                        autoShapeTimer++;
+                        if(autoShapeTimer >= 4) {
+                            autoShapeTimer = 0;
+                            changeFutureShapes();
+                        }
+                    }
+                }
+                updateDayDisplay();
+            }
+            
+            function stepBackward() {
+                if(backWorldActive) return;
+                if(currentDay > 0) {
+                    currentDay--;
+                    updateDayDisplay();
+                }
+            }
+            
+            function changeFutureShapes() {
+                const patterns = [1,2,3];
+                const pattern = patterns[Math.floor(Math.random()*patterns.length)];
+                const start = Math.min(currentDay + 3, cols*rows-1);
+                const end = Math.min(start + 12, cols*rows-1);
+                for(let i=start; i<end; i++) {
+                    if(i < cols*rows) shapeType[i] = pattern;
+                }
+            }
+            
+            function touchCellAt(px, py) {
+                if(backWorldActive) {
+                    if (dreamMode) {
+                        onDreamModeTap();
+                    }
+                    return;
+                }
+                for(let row=0; row<rows; row++) {
+                    for(let col=0; col<cols; col++) {
+                        const idx = row*cols + col;
+                        const x = offX + col*cellW;
+                        const y = offY + row*cellH;
+                        if(px>=x && px<=x+cellW && py>=y && py<=y+cellH) {
+                            if(memory[idx] > 0) {
+                                memory[idx] = Math.max(0, memory[idx] - 0.12);
+                                for(let p=0;p<6;p++) {
+                                    particles.push({
+                                        x: x+cellW/2 + (Math.random()-0.5)*cellW*0.6,
+                                        y: y+cellH/2 + (Math.random()-0.5)*cellH*0.6,
+                                        vx: (Math.random()-0.5)*2,
+                                        vy: (Math.random()-0.5)*2 - 0.8,
+                                        life: 1,
+                                        size: Math.random()*3+2
+                                    });
+                                }
+                                if(memory[idx] <= 0.02) {
+                                    for(let p=0;p<12;p++) particles.push({
+                                        x: x+cellW/2, y: y+cellH/2,
+                                        vx: (Math.random()-0.5)*2.5,
+                                        vy: (Math.random()-0.5)*2.5 - 1,
+                                        life: 1, size: Math.random()*4+2
+                                    });
+                                }
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+            
+            function flipToBack() {
+                if(backWorldActive) return;
+                if(currentDay > 5 || shapeType[currentDay] !== 0) {
+                    backWorldActive = true;
+                    // 每次进入背面世界，随机切换顶部文字
+                    randomizeTopText();
+                    let anim = 0;
+                    function flipAnim(t) {
+                        anim += 0.035;
+                        backProgress = Math.min(1, anim);
+                        if(backProgress < 1) requestAnimationFrame(flipAnim);
+                        else {
+                            if (dreamMode) {
+                                showRandomPoem();
+                            }
+                        }
+                    }
+                    requestAnimationFrame(flipAnim);
+                }
+            }
+            
+            function flipBack() {
+                if(!backWorldActive) return;
+                backWorldActive = false;
+                backProgress = 0;
+                currentPoemLine = "";
+                for(let i=currentDay+1; i<cols*rows; i++) {
+                    if(memory[i] < 0.6) memory[i] = Math.min(0.85, memory[i] + 0.2);
+                }
+            }
+            
+            // ---------- 绘图 ----------
+            function drawRoundedRect(x,y,w,h,r) {
+                ctx.beginPath();
+                ctx.moveTo(x+r, y);
+                ctx.lineTo(x+w-r, y);
+                ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+                ctx.lineTo(x+w, y+h-r);
+                ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+                ctx.lineTo(x+r, y+h);
+                ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+                ctx.lineTo(x, y+r);
+                ctx.quadraticCurveTo(x, y, x+r, y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+            
+            function drawRaindrop(ctx, x, y, w, h) {
+                ctx.beginPath();
+                ctx.moveTo(x+w/2, y);
+                ctx.quadraticCurveTo(x+w*0.8, y+h*0.4, x+w/2, y+h);
+                ctx.quadraticCurveTo(x+w*0.2, y+h*0.4, x+w/2, y);
+                ctx.fill();
+                ctx.stroke();
+            }
+            
+            function drawBridge(ctx, x, y, w, h) {
+                ctx.beginPath();
+                ctx.moveTo(x, y+h*0.7);
+                ctx.quadraticCurveTo(x+w/2, y+h*0.2, x+w, y+h*0.7);
+                ctx.lineTo(x+w, y+h);
+                ctx.lineTo(x, y+h);
+                ctx.fill();
+                ctx.stroke();
+            }
+            
+            function drawMobiusSegment(ctx, x, y, w, h) {
+                ctx.beginPath();
+                ctx.moveTo(x, y+h*0.5);
+                ctx.quadraticCurveTo(x+w*0.3, y+h*0.2, x+w*0.5, y+h*0.4);
+                ctx.quadraticCurveTo(x+w*0.7, y+h*0.6, x+w, y+h*0.5);
+                ctx.lineTo(x+w, y+h);
+                ctx.lineTo(x, y+h);
+                ctx.fill();
+                ctx.stroke();
+            }
+            
+            function drawCell(ix, row, col) {
+                const x = offX + col*cellW;
+                const y = offY + row*cellH;
+                const w = cellW - 1;
+                const h = cellH - 1;
+                const isPassed = (row*cols + col) <= currentDay;
+                let mem = memory[ix];
+                let alpha = 0.55 + mem * 0.3;
+                if(!isPassed) alpha = 0.2;
+                
+                if(dreamMode && !backWorldActive) {
+                    const sc = dreamColors[dreamColorIdx];
+                    const grad = ctx.createLinearGradient(x, y, x+w, y+h);
+                    grad.addColorStop(0, sc.grad[0]);
+                    grad.addColorStop(1, sc.grad[1]);
+                    ctx.fillStyle = grad;
+                    ctx.globalAlpha = 0.7 + mem * 0.2;
+                } else {
+                    ctx.fillStyle = `rgba(250, 248, 242, ${alpha})`;
+                    ctx.globalAlpha = 1;
+                }
+                ctx.shadowBlur = 0;
+                
+                const shape = shapeType[ix];
+                if(shape === 0) drawRoundedRect(x, y, w, h, Math.min(w,h)*0.18);
+                else if(shape === 1) drawMobiusSegment(ctx, x, y, w, h);
+                else if(shape === 2) drawRaindrop(ctx, x, y, w, h);
+                else drawBridge(ctx, x, y, w, h);
+                
+                ctx.strokeStyle = `rgba(180, 170, 155, 0.25)`;
+                ctx.lineWidth = 0.6;
+                ctx.globalAlpha = 1;
+                
+                if(mem < 0.85 && mem > 0.05 && !dreamMode) {
+                    ctx.fillStyle = `rgba(210, 195, 175, 0.12)`;
+                    if(shape===0) drawRoundedRect(x, y, w, h, Math.min(w,h)*0.18);
+                    else if(shape===1) drawMobiusSegment(ctx, x, y, w, h);
+                    else if(shape===2) drawRaindrop(ctx, x, y, w, h);
+                    else drawBridge(ctx, x, y, w, h);
+                }
+                
+                if(row*cols+col === currentDay && !backWorldActive && !dreamMode) {
+                    ctx.beginPath();
+                    ctx.arc(x+w/2, y+h/2, Math.min(w,h)*0.13, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(100, 90, 75, 0.3)`;
+                    ctx.fill();
+                }
+            }
+            
+            function drawBackWorld() {
+                let bgColor = backColor;
+                if (currentWorldText !== "你的世界" && currentWorldColorIndex >= 0) {
+                    bgColor = dreamColors[currentWorldColorIndex];
+                }
+                const grad = ctx.createLinearGradient(0, 0, width, height);
+                grad.addColorStop(0, bgColor.grad[0]);
+                grad.addColorStop(1, bgColor.grad[1]);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+                
+                for(let i=0;i<80;i++) {
+                    ctx.fillStyle = `rgba(255,245,235,0.2)`;
+                    ctx.beginPath();
+                    ctx.arc((i*131)%width, (Date.now()*0.1 + i*73)%height, 2, 0, Math.PI*2);
+                    ctx.fill();
+                }
+                
+                // 顶部文字（每次进入背面世界随机显示18种颜色之一）
+                ctx.font = `600 ${Math.min(36, width*0.09)}px 'Georgia', serif`;
+                ctx.fillStyle = `rgba(255,250,240,0.85)`;
+                ctx.fillText(topText, width*0.08, height*0.2);
+                
+                // 世界文字
+                ctx.font = `300 ${Math.min(28, width*0.07)}px 'Georgia', serif`;
+                ctx.fillStyle = `rgba(255,250,240,0.8)`;
+                ctx.fillText(currentWorldText, width*0.08, height*0.32);
+                
+                // 梦境模式下显示诗歌
+                if (dreamMode && currentPoemLine) {
+                    ctx.font = `300 ${Math.min(24, width*0.06)}px 'Georgia', serif`;
+                    ctx.fillStyle = `rgba(255, 250, 240, 0.9)`;
+                    ctx.shadowBlur = 0;
+                    ctx.textAlign = "center";
+                    ctx.fillText(currentPoemLine, width/2, height * 0.25);
+                    ctx.textAlign = "left";
+                }
+            }
+            
+            function drawParticles() {
+                for(let i=0;i<particles.length;i++) {
+                    const p = particles[i];
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size*p.life, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(210, 190, 165, ${0.5*p.life})`;
+                    ctx.fill();
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.02;
+                    p.vy += 0.08;
+                }
+                particles = particles.filter(p=>p.life>0);
+            }
+            
+            function drawSnowBack() {
+                if(!backWorldActive) return;
+                for(let f of snowflakes) {
+                    ctx.beginPath();
+                    ctx.arc(f.x*width, f.y*height, f.r, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(255,250,245,0.3)`;
+                    ctx.fill();
+                    f.y += f.speed;
+                    if(f.y*height > height) f.y = 0;
+                }
+            }
+            
+            function drawFrontGrid() {
+                for(let row=0;row<rows;row++) {
+                    for(let col=0;col<cols;col++) {
+                        drawCell(row*cols+col, row, col);
+                    }
+                }
+            }
+            
+            // 交互
+            let startX = 0;
+            function onTouchStart(e) {
+                if(e.touches) startX = e.touches[0].clientX;
+            }
+            function onTouchEnd(e) {
+                if(!e.changedTouches) return;
+                const endX = e.changedTouches[0].clientX;
+                if(!backWorldActive && Math.abs(endX - startX) > 35) {
+                    if(endX > startX) stepForward();
+                    else stepBackward();
+                    e.preventDefault();
+                }
+            }
+            
+            function onTap(e) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width/rect.width;
+                const scaleY = canvas.height/rect.height;
+                let cx, cy;
+                if(e.touches) {
+                    cx = (e.touches[0].clientX - rect.left)*scaleX;
+                    cy = (e.touches[0].clientY - rect.top)*scaleY;
+                    e.preventDefault();
+                } else {
+                    cx = (e.clientX - rect.left)*scaleX;
+                    cy = (e.clientY - rect.top)*scaleY;
+                }
+                if(backWorldActive) {
+                    tryClearPoem(cx, cy);
+                    tryChangeWorldText(cx, cy);
+                    flipBack();
+                } else {
+                    touchCellAt(cx, cy);
+                    stepForward();
+                    if(shapeType[currentDay] !== 0 && !backWorldActive) flipToBack();
+                }
+            }
+            
+            function onKey(e) {
+                if(e.key === 'ArrowRight') { stepForward(); e.preventDefault(); }
+                else if(e.key === 'ArrowLeft') { stepBackward(); e.preventDefault(); }
+                else if(e.key === 'ArrowDown') { stepForward(); e.preventDefault(); }
+                else if(e.key === 'ArrowUp') { stepBackward(); e.preventDefault(); }
+                else if(e.key === 'Enter' && !backWorldActive) flipToBack();
+            }
+            
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width;
+                canvas.height = height;
+                cellW = width / (cols+0.5);
+                cellH = height / (rows+0.3);
+                offX = (width - cellW*cols)/2;
+                offY = (height - cellH*rows)/2;
+            }
+            
+            function animate() {
+                resize();
+                ctx.clearRect(0, 0, width, height);
+                
+                if(!backWorldActive || backProgress < 0.99) {
+                    if(backProgress > 0) {
+                        ctx.save();
+                        ctx.globalAlpha = 1 - backProgress;
+                        drawFrontGrid();
+                        ctx.restore();
+                    } else drawFrontGrid();
+                    drawParticles();
+                }
+                
+                if(backWorldActive) {
+                    if(backProgress < 1) {
+                        ctx.save();
+                        ctx.globalAlpha = backProgress;
+                        drawBackWorld();
+                        drawSnowBack();
+                        ctx.restore();
+                        ctx.save();
+                        ctx.globalAlpha = 1 - backProgress;
+                        drawFrontGrid();
+                        drawParticles();
+                        ctx.restore();
+                    } else {
+                        drawBackWorld();
+                        drawSnowBack();
+                    }
+                }
+                
+                drawDreamBackground();
+                drawDreamParticles();
+                requestAnimationFrame(animate);
+            }
+            
+            canvas.addEventListener('click', onTap);
+            canvas.addEventListener('touchstart', onTouchStart);
+            canvas.addEventListener('touchend', onTouchEnd);
+            window.addEventListener('keydown', onKey);
+            window.addEventListener('resize', resize);
+            dreamToggle.addEventListener('click', toggleDreamMode);
+            
+            initGrid();
+            resize();
+            animate();
+        })();
+    </script>
+</body>
+</html>
